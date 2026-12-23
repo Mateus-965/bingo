@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Bingo na TV</title>
+<meta name="claude:search" content="Sorteador de bingo para espelhar na TV. Um botão sorteia o número, que aparece gigante com os 7 anteriores, e um quadro mostra todos os que já saíram. Funciona com 75 ou 90 números.">
+<link href="https://fonts.googleapis.com/css2?family=Lexend:wght@500;800&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#dde5ec;--tx:#26384a;--bola:#fbeab0;--card:#edf1f5;--ok:#a9ded4;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);color-scheme:light}
+*{box-sizing:border-box}html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--tx);font:500 16px Lexend,Verdana,sans-serif}
+main{height:100%;display:flex;flex-direction:column;align-items:center;gap:1vh;padding:1vh 2vw}
+#palco{flex:1;display:flex;align-items:center;justify-content:center;min-height:0;container-type:size;width:100%}
+#bola{width:min(100cqh,80cqw);aspect-ratio:1;border-radius:50%;background:var(--bola);border:3px solid #cbb96f;display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1;font-weight:800}
+#letra{font-size:min(15cqh,13cqw)}#num{font-size:min(55cqh,44cqw)}
+button{font:inherit;color:var(--tx);background:var(--card);border:2px solid #7b8fa3;border-radius:12px;min-height:48px;padding:8px 14px;cursor:pointer;touch-action:manipulation}
+button:focus-visible,input:focus-visible{outline:4px solid #2f7f74}button:disabled{opacity:.4}
+#hist{display:flex;gap:1vw;align-items:center;justify-content:center;width:100%;min-height:11vh;border-style:dashed}
+#hist b{font-size:min(7vh,7vw);width:11%}
+#intervalo{display:flex;gap:12px;align-items:center;width:min(640px,100%)}#intervalo[hidden]{display:none}
+#seg{flex:1;height:36px;accent-color:#2f7f74}
+#painel{width:100%;display:grid;grid-template-columns:1fr auto 1fr;align-items:end;gap:12px}
+#novo{justify-self:start;font-size:14px}
+#meio{display:flex;flex-direction:column;align-items:center;gap:10px}
+.acoes{display:flex;gap:14px;flex-wrap:wrap;justify-content:center}
+#sortear{background:var(--bola);font-size:24px;font-weight:800;min-width:240px;min-height:60px}
+#bingo{justify-self:end;width:96px;height:96px;border-radius:50%;background:#f2b8a8;border:3px solid #a4533f;font-size:22px;font-weight:800;padding:0}
+[aria-pressed=true]{background:var(--ok)}
+dialog{background:var(--bg);color:var(--tx);border:2px solid #7b8fa3;border-radius:16px;width:96vw;max-height:96%;padding:2vh 2vw;text-align:center}
+dialog::backdrop{background:#26384a99}
+.quadro{display:grid;grid-template-columns:repeat(10,1fr);gap:4px;margin:1.5vh 0}
+.quadro span{padding:.8vh 0;font-size:min(4.5vh,3.6vw);border-radius:8px;border:1px solid #9aabbc}
+.quadro span.s{background:var(--ok);font-weight:800;border:3px solid #2f7f74}
+.quadro.letras{grid-template-columns:repeat(5,1fr)}
+.col{display:grid;grid-template-columns:repeat(3,1fr);gap:3px;align-content:start}
+.col b{grid-column:1/-1;font-size:min(7vh,6vw)}
+#aviso{margin:-2vh -2vw 0;padding:1.5vh;background:#17877a;color:#f4fbf9;font-size:min(13vh,12vw);font-weight:800}
+@media (orientation:portrait){#painel{grid-template-columns:1fr 1fr}#meio{grid-column:1/-1;grid-row:1}.col{grid-template-columns:1fr}}
+#letra:not(:empty){background:var(--tx);color:var(--bola);border-radius:.2em;padding:.08em .45em;margin-bottom:.1em}
+@media (orientation:landscape) and (max-height:600px){
+main{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto auto;gap:6px 12px;padding:6px 10px}
+#palco{grid-column:1;grid-row:1;height:100%}
+#hist{grid-column:1;grid-row:2;min-height:40px;padding:2px}#hist b{font-size:min(9vh,4vw)}
+#intervalo{grid-column:1;grid-row:3}
+#painel{grid-column:2;grid-row:1/-1;grid-template-columns:1fr 1fr;align-self:center;align-items:center;gap:8px}
+#meio,#painel .acoes{display:contents}
+#painel button{min-height:44px;padding:4px 8px}
+#sortear{grid-column:1/-1;min-width:0;order:-1}
+#novo,#bingo{order:1}
+#painel #bingo{width:80px;height:80px;justify-self:center}
+#novo{justify-self:start}
+}
+</style>
+</head>
+<body>
+<main>
+<div id="palco"><div id="bola" aria-live="assertive"><span id="letra"></span><span id="num"></span></div></div>
+<button id="hist" aria-label="Ver todos os números sorteados"></button>
+<label id="intervalo" hidden><input id="seg" type="range" min="3" max="60" step="1"><strong id="valor"></strong><span id="conta"></span></label>
+<div id="painel"><button id="novo">Novo jogo</button>
+<div id="meio"><button id="sortear">Sortear</button><div class="acoes"><button id="desfazer">Desfazer</button><button id="auto" aria-pressed="false">Automático</button><button id="som"></button><button id="vel"></button></div></div>
+<button id="bingo">Bingo</button></div>
+</main>
+<dialog id="todos"><strong class="total"></strong><div class="quadro"></div><button onclick="this.closest('dialog').close()">Fechar</button></dialog>
+<dialog id="parou"><div id="aviso">Bingo!!</div><p>Jogo pausado. <strong class="total"></strong></p><div class="quadro"></div><div class="acoes"><button id="continuar">Continuar jogo</button><button id="reiniciar">Novo jogo</button></div></dialog>
+<dialog id="conf"><p>Começar um novo jogo? Os números sorteados serão apagados.</p><div class="acoes"><button data-m="75">Novo jogo de 75</button><button data-m="90">Novo jogo de 90</button><button onclick="this.closest('dialog').close()">Cancelar</button></div></dialog>
+<script>
+const $=i=>document.getElementById(i),todosEl=q=>document.querySelectorAll(q);
+const ler=(k,p)=>{try{return localStorage.getItem(k)??p}catch(e){return p}};
+const gravar=(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}};
+let max=75,saiu=[];
+try{const j=JSON.parse(ler('bingo'));if(j&&Array.isArray(j.saiu)){max=j.max;saiu=j.saiu}}catch(e){}
+let voz=ler('bingo-voz','1')!=='0',vel=+ler('bingo-vel','0')||0,seg=+ler('bingo-seg','15')||15;
+let auto=false,retomar=false,prazo=0,falouEm=0,ultimo=0;
+const VELS=[['Lenta',.85],['Média',1],['Normal',1.15],['Rápida',1.35]],fala=window.speechSynthesis;
+const letra=n=>max==75&&n?'BINGO'[Math.floor((n-1)/15)]:'';
+const casa=n=>'<span class="'+(saiu.includes(n)?'s':'')+'">'+n+'</span>';
+const faixa=(a,t)=>Array.from({length:t},(_,i)=>casa(a+i)).join('');
+function ver(){
+const n=saiu[saiu.length-1];
+$('letra').textContent=letra(n);$('num').textContent=n||'–';
+const ant=saiu.slice(-8,-1).reverse();
+$('hist').innerHTML=ant.length?ant.map(x=>'<b>'+x+'</b>').join(''):'Toque aqui para ver todos os sorteados';
+todosEl('.total').forEach(e=>e.textContent=saiu.length+' de '+max+' números sorteados');
+todosEl('.quadro').forEach(q=>{q.classList.toggle('letras',max==75);
+q.innerHTML=max==75?[...'BINGO'].map((l,c)=>'<div class="col"><b>'+l+'</b>'+faixa(c*15+1,15)+'</div>').join(''):faixa(1,max)});
+$('sortear').disabled=saiu.length>=max;$('desfazer').disabled=!saiu.length;
+gravar('bingo',JSON.stringify({max,saiu}))}
+function falar(){
+const n=saiu[saiu.length-1];if(!fala)return;fala.cancel();if(!voz||!n)return;
+const d=n>9?'. '+String(n).split('').join(', '):'';
+const u=new SpeechSynthesisUtterance((letra(n)?letra(n)+'. ':'')+n+d);
+u.lang='pt-BR';u.rate=VELS[vel][1];falouEm=Date.now();fala.speak(u)}
+function botoes(){
+$('som').textContent=!fala?'Voz indisponível':voz?'🔊 Voz ligada':'🔇 Voz desligada';$('som').disabled=!fala;
+$('vel').textContent='Fala: '+VELS[vel][0];
+$('auto').setAttribute('aria-pressed',auto);$('auto').textContent=auto?'⏸ Automático ligado':'▶ Automático';
+$('intervalo').hidden=!auto;$('seg').value=seg;$('valor').textContent=seg+' segundos'}
+const zerar=()=>prazo=Date.now()+seg*1000;
+function ligar(v){auto=v&&saiu.length<max;zerar();botoes();if(auto)acordado()}
+async function acordado(){try{await navigator.wakeLock.request('screen')}catch(e){}}
+function sortear(){
+const r=[];for(let i=1;i<=max;i++)if(!saiu.includes(i))r.push(i);
+if(!r.length)return;
+saiu.push(r[Math.floor(Math.random()*r.length)]);ver();falar();zerar();acordado();
+if(saiu.length>=max)ligar(false)}
+setInterval(()=>{if(!auto)return;
+if(document.querySelector('dialog[open]')){zerar();return}
+if(voz&&fala&&fala.speaking&&Date.now()-falouEm<12000){zerar();$('conta').textContent='';return}
+const falta=Math.ceil((prazo-Date.now())/1000);
+if(falta<=0)sortear();else $('conta').textContent='Próximo em '+falta},200);
+function cheia(){if(innerHeight<600&&innerWidth>innerHeight&&!document.fullscreenElement)document.documentElement.requestFullscreen?.().catch(()=>{})}
+$('sortear').onclick=()=>{cheia();if(Date.now()-ultimo<1000)return;ultimo=Date.now();sortear()};
+$('desfazer').onclick=()=>{saiu.pop();if(fala)fala.cancel();zerar();ver()};
+$('auto').onclick=()=>{cheia();ligar(!auto)};
+$('seg').oninput=e=>{seg=+e.target.value;gravar('bingo-seg',seg);zerar();botoes()};
+$('som').onclick=()=>{voz=!voz;gravar('bingo-voz',voz?'1':'0');if(!voz)fala.cancel();botoes()};
+$('vel').onclick=()=>{vel=(vel+1)%4;gravar('bingo-vel',vel);botoes()};
+$('bingo').onclick=()=>{retomar=auto;ligar(false);if(fala)fala.cancel();$('parou').showModal()};
+$('parou').oncancel=e=>e.preventDefault();
+$('continuar').onclick=()=>{$('parou').close();ligar(retomar)};
+$('reiniciar').onclick=$('novo').onclick=()=>$('conf').showModal();
+$('hist').onclick=()=>$('todos').showModal();
+todosEl('[data-m]').forEach(b=>b.onclick=()=>{max=+b.dataset.m;saiu=[];ligar(false);if(fala)fala.cancel();ver();$('conf').close();$('parou').close()});
+botoes();ver();
+</script>
+</body>
+</html>
