@@ -101,11 +101,27 @@ todosEl('.quadro').forEach(q=>{q.classList.toggle('letras',max==75);
 q.innerHTML=max==75?[...'BINGO'].map((l,c)=>'<div class="col"><b>'+l+'</b>'+faixa(c*15+1,15)+'</div>').join(''):faixa(1,max)});
 $('sortear').disabled=saiu.length>=max;$('desfazer').disabled=!saiu.length;
 gravar('bingo',JSON.stringify({max,saiu}))}
+let seq=0,pausa=0,falando=false,atual=null;
+const NOMES={B:'Bê',I:'I',N:'Ene',G:'Gê',O:'Ó'};
+function parar(){seq++;clearTimeout(pausa);falando=false;if(fala)fala.cancel()}
 function falar(){
-const n=saiu[saiu.length-1];if(!fala)return;fala.cancel();if(!voz||!n)return;
-const d=n>9?'. '+String(n).split('').join(', '):'';
-const u=new SpeechSynthesisUtterance((letra(n)?letra(n)+'. ':'')+n+d);
-u.lang='pt-BR';u.rate=VELS[vel][1];falouEm=Date.now();fala.speak(u)}
+if(!fala)return;parar();
+const n=saiu[saiu.length-1];if(!voz||!n)return;
+const partes=[String(n)];if(letra(n))partes.unshift(NOMES[letra(n)]);
+if(n>9)partes.push(String(n).split('').map(d=>['zero','um','dois','três','quatro','cinco','seis','sete','oito','nove'][d]).join(', '));
+const vez=seq;falando=true;
+const dizer=i=>{
+if(vez!==seq)return;
+if(i>=partes.length){falando=false;return}
+falouEm=Date.now();
+const u=atual=new SpeechSynthesisUtterance(partes[i]);u.lang='pt-BR';u.rate=VELS[vel][1];
+let feito=false;
+const seguir=()=>{if(feito||vez!==seq)return;feito=true;clearTimeout(pausa);
+if(i+1<partes.length)pausa=setTimeout(()=>dizer(i+1),500);else falando=false};
+u.onend=u.onerror=seguir;
+fala.speak(u);
+pausa=setTimeout(seguir,6000)};
+pausa=setTimeout(()=>dizer(0),100)}
 function botoes(){
 const mudo=modo==='ctrl'?semVoz:!fala;
 $('som').textContent=mudo?'Voz indisponível':voz?'🔊 Voz ligada':'🔇 Voz desligada';$('som').disabled=mudo;
@@ -122,22 +138,22 @@ saiu.push(r[Math.floor(Math.random()*r.length)]);ver();falar();zerar();acordado(
 if(saiu.length>=max)ligar(false)}
 setInterval(()=>{if(!auto||modo==='ctrl')return;
 if(document.querySelector('dialog[open]')){zerar();return}
-if(voz&&fala&&fala.speaking&&Date.now()-falouEm<12000){zerar();$('conta').textContent='';return}
+if(voz&&fala&&(falando||fala.speaking)&&Date.now()-falouEm<12000){zerar();$('conta').textContent='';return}
 const falta=Math.ceil((prazo-Date.now())/1000);
 if(falta<=0)sortear();else $('conta').textContent='Próximo em '+falta},200);
 function cheia(){if(innerHeight<600&&innerWidth>innerHeight&&!document.fullscreenElement)document.documentElement.requestFullscreen?.().catch(()=>{})}
 $('sortear').onclick=()=>{cheia();if(Date.now()-ultimo<1000)return;ultimo=Date.now();sortear()};
-$('desfazer').onclick=()=>{saiu.pop();if(fala)fala.cancel();zerar();ver()};
+$('desfazer').onclick=()=>{saiu.pop();if(fala)parar();zerar();ver()};
 $('auto').onclick=()=>{cheia();ligar(!auto)};
 $('seg').oninput=e=>{seg=+e.target.value;gravar('bingo-seg',seg);zerar();botoes()};
-$('som').onclick=()=>{voz=!voz;gravar('bingo-voz',voz?'1':'0');if(!voz)fala.cancel();botoes()};
+$('som').onclick=()=>{voz=!voz;gravar('bingo-voz',voz?'1':'0');if(!voz)parar();botoes()};
 $('vel').onclick=()=>{vel=(vel+1)%4;gravar('bingo-vel',vel);botoes()};
-$('bingo').onclick=()=>{retomar=auto;ligar(false);if(fala)fala.cancel();$('parou').showModal()};
+$('bingo').onclick=()=>{retomar=auto;ligar(false);if(fala)parar();$('parou').showModal()};
 $('parou').oncancel=e=>e.preventDefault();
 $('continuar').onclick=()=>{$('parou').close();ligar(retomar)};
 $('reiniciar').onclick=$('novo').onclick=()=>$('conf').showModal();
 $('hist').onclick=()=>$('todos').showModal();
-todosEl('[data-m]').forEach(b=>b.onclick=()=>{max=+b.dataset.m;saiu=[];ligar(false);if(fala)fala.cancel();ver();$('conf').close();$('parou').close()});
+todosEl('[data-m]').forEach(b=>b.onclick=()=>{max=+b.dataset.m;saiu=[];ligar(false);if(fala)parar();ver();$('conf').close();$('parou').close()});
 botoes();ver();
 
 const PRE='bingo-natal-tv-';
@@ -159,7 +175,7 @@ if(m.c==='seg'){seg=Math.min(60,Math.max(3,+m.v||15));gravar('bingo-seg',seg);ze
 if(m.c==='bingo'&&!$('parou').open){mostrar($('todos'),false);$('bingo').onclick()}
 if(m.c==='continuar'&&$('parou').open)$('continuar').onclick();
 if(m.c==='quadro'&&!$('parou').open)mostrar($('todos'),m.v);
-if(m.c==='novo'){max=m.max===90?90:75;saiu=[];ligar(false);if(fala)fala.cancel();mostrar($('parou'),false);mostrar($('todos'),false);ver()}
+if(m.c==='novo'){max=m.max===90?90:75;saiu=[];ligar(false);if(fala)parar();mostrar($('parou'),false);mostrar($('todos'),false);ver()}
 publicar()}
 function novoCodigo(){const L='ABCDEFGHJKLMNPQRSTUVWXYZ';return Array.from({length:4},()=>L[Math.floor(Math.random()*L.length)]).join('')}
 function abrirTV(){
