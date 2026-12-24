@@ -60,9 +60,20 @@ body.ctrl main{overflow:auto}body.ctrl #palco{min-height:90px}
 #modo button{display:block;width:100%;min-height:64px;margin:10px 0;font-size:22px}
 #entrar input{font:inherit;font-size:32px;width:6em;text-align:center;text-transform:uppercase;padding:8px}
 @supports not (container-type:size){#bola{width:45vh;height:45vh}#letra{font-size:8vh}#num{font-size:24vh}}
+#engr{position:fixed;right:8px;top:calc(env(safe-area-inset-top,0px) + 8px);width:48px;height:48px;padding:0;font-size:24px;z-index:5}
+body.tv #engr{display:none}
+#ajustes{max-width:520px}#ajustes label{display:block;margin:14px 0}#ajustes input[type=range]{width:100%;height:36px;accent-color:#2f7f74}
+#ajustes input[type=checkbox]{width:28px;height:28px;vertical-align:middle;accent-color:#2f7f74}#ajustes select{font:inherit;width:100%;padding:8px;margin-top:6px}
+#linhavoz[hidden]{display:none}
 </style>
 </head>
 <body>
+<button id="engr" aria-label="Ajustes">⚙️</button>
+<dialog id="ajustes"><h3>Ajustes da voz</h3>
+<label>Pausa antes dos dígitos: <strong id="pval"></strong><input id="pms" type="range" min="0" max="1000" step="50"></label>
+<label><input id="dig" type="checkbox"> Falar os dígitos separados</label>
+<label id="linhavoz">Voz<select id="vozsel"></select></label>
+<button onclick="this.closest('dialog').close()">Fechar</button></dialog>
 <main>
 <div id="barra" role="status"></div>
 <div id="palco"><div id="bola" aria-live="assertive"><span id="letra"></span><span id="num"></span></div></div>
@@ -101,23 +112,37 @@ todosEl('.quadro').forEach(q=>{q.classList.toggle('letras',max==75);
 q.innerHTML=max==75?[...'BINGO'].map((l,c)=>'<div class="col"><b>'+l+'</b>'+faixa(c*15+1,15)+'</div>').join(''):faixa(1,max)});
 $('sortear').disabled=saiu.length>=max;$('desfazer').disabled=!saiu.length;
 gravar('bingo',JSON.stringify({max,saiu}))}
+let pms=+ler('bingo-pausa','250'),dig=ler('bingo-dig','0')==='1',vozNome=ler('bingo-vozn',''),vozesTV=[],assinatura=null;
+const vozes=()=>fala?fala.getVoices().filter(v=>/^pt/i.test(v.lang)):[];
+function painel(){
+const nomes=modo==='ctrl'?vozesTV:vozes().map(v=>v.name);
+if(nomes.join('|')!==assinatura){assinatura=nomes.join('|');
+$('vozsel').replaceChildren(new Option('Automática',''),...nomes.map(n=>new Option(n,n)))}
+$('linhavoz').hidden=!nomes.length;$('vozsel').value=nomes.includes(vozNome)?vozNome:'';
+$('pms').value=pms;$('pval').textContent=pms+' ms';$('dig').checked=dig}
+function ajustar(k,v){
+if(k==='pms'){pms=Math.min(1000,Math.max(0,+v||0));gravar('bingo-pausa',pms)}
+if(k==='dig'){dig=!!v;gravar('bingo-dig',dig?'1':'0')}
+if(k==='vozNome'){vozNome=String(v);gravar('bingo-vozn',vozNome)}
+painel()}
 let seq=0,pausa=0,falando=false,atual=null;
 const NOMES={B:'Bê',I:'I',N:'Ene',G:'Gê',O:'Ó'};
 function parar(){seq++;clearTimeout(pausa);falando=false;if(fala)fala.cancel()}
 function falar(){
 if(!fala)return;parar();
 const n=saiu[saiu.length-1];if(!voz||!n)return;
-const partes=[String(n)];if(letra(n))partes.unshift(NOMES[letra(n)]);
-if(n>9)partes.push(String(n).split('').map(d=>['zero','um','dois','três','quatro','cinco','seis','sete','oito','nove'][d]).join(', '));
+const partes=[(letra(n)?NOMES[letra(n)]+', ':'')+n];
+if(dig&&n>9)partes.push(String(n).split('').map(d=>['zero','um','dois','três','quatro','cinco','seis','sete','oito','nove'][d]).join(', '));
 const vez=seq;falando=true;
 const dizer=i=>{
 if(vez!==seq)return;
 if(i>=partes.length){falando=false;return}
 falouEm=Date.now();
 const u=atual=new SpeechSynthesisUtterance(partes[i]);u.lang='pt-BR';u.rate=VELS[vel][1];
+const escolhida=vozes().find(v=>v.name===vozNome);if(escolhida)u.voice=escolhida;
 let feito=false;
 const seguir=()=>{if(feito||vez!==seq)return;feito=true;clearTimeout(pausa);
-if(i+1<partes.length)pausa=setTimeout(()=>dizer(i+1),500);else falando=false};
+if(i+1<partes.length)pausa=setTimeout(()=>dizer(i+1),pms);else falando=false};
 u.onend=u.onerror=seguir;
 fala.speak(u);
 pausa=setTimeout(seguir,6000)};
@@ -159,7 +184,7 @@ botoes();ver();
 const PRE='bingo-natal-tv-';
 let peer,con,codigo='',visto=0,falhas=0;
 const barra=t=>$('barra').innerHTML=t;
-const estado=()=>({max,saiu,voz,vel,seg,auto,semVoz:!fala,parou:$('parou').open,conta:auto?$('conta').textContent:''});
+const estado=()=>({max,saiu,voz,vel,seg,auto,semVoz:!fala,parou:$('parou').open,pms,dig,vozNome,vozes:vozes().map(v=>v.name),conta:auto?$('conta').textContent:''});
 const enviar=m=>{if(con&&con.open){con.send(m);return true}return false};
 const publicar=()=>{if(modo==='tv')enviar(estado())};
 const mostrar=(d,v)=>{if(v&&!d.open)d.showModal();if(!v&&d.open)d.close()};
@@ -171,6 +196,7 @@ if(m.c==='desfazer')$('desfazer').onclick();
 if(m.c==='auto'&&!$('parou').open){mostrar($('todos'),false);ligar(!auto)}
 if(m.c==='som'&&fala)$('som').onclick();
 if(m.c==='vel')$('vel').onclick();
+if(m.c==='aj')ajustar(m.k,m.v);
 if(m.c==='seg'){seg=Math.min(60,Math.max(3,+m.v||15));gravar('bingo-seg',seg);zerar();botoes()}
 if(m.c==='bingo'&&!$('parou').open){mostrar($('todos'),false);$('bingo').onclick()}
 if(m.c==='continuar'&&$('parou').open)$('continuar').onclick();
@@ -198,7 +224,7 @@ p.on('open',()=>{if(p!==peer)return;const c=con=p.connect(PRE+codigo,{reliable:t
 c.on('data',e=>{if(c===con)receber(e)})})}
 function receber(e){
 visto=Date.now();barra('✅ TV '+codigo);
-({max,saiu,voz,vel,seg,auto,semVoz}=e);ver();botoes();$('conta').textContent=e.conta;
+({max,saiu,voz,vel,seg,auto,semVoz,pms,dig,vozNome}=e);vozesTV=e.vozes||[];painel();ver();botoes();$('conta').textContent=e.conta;
 if(e.parou)mostrar($('conf'),$('conf').open);mostrar($('parou'),e.parou)}
 function mandar(m){if(!enviar(m))barra('⚠️ Sem conexão. Tentando reconectar…')}
 
@@ -216,6 +242,12 @@ if(modo==='tv')publicar();
 if(modo==='ctrl'&&codigo&&Date.now()-visto>8000){conectar()}
 else if(modo==='ctrl'&&codigo&&Date.now()-visto>4000)barra('⚠️ Sem conexão. Tentando reconectar…')},1000);
 
+const mudar=(k,v)=>{if(modo==='ctrl'){mandar({c:'aj',k,v});if(k==='pms'){pms=+v;$('pval').textContent=v+' ms'}}else ajustar(k,v)};
+$('pms').oninput=e=>mudar('pms',+e.target.value);
+$('dig').onchange=e=>mudar('dig',e.target.checked);
+$('vozsel').onchange=e=>mudar('vozNome',e.target.value);
+$('engr').onclick=()=>{painel();$('ajustes').showModal()};
+if(fala)fala.onvoiceschanged=()=>{painel();publicar()};
 todosEl('[data-modo]').forEach(b=>b.onclick=()=>{
 const m=b.dataset.modo;
 if(m!=='solo'&&!window.Peer){alert('Sem internet: recarregue a página.');return}
