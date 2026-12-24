@@ -51,10 +51,20 @@ main{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-templat
 #painel #bingo{width:80px;height:80px;justify-self:center}
 #novo{justify-self:start}
 }
+#barra{display:none;text-align:center;font-weight:800}
+body.tv #barra,body.ctrl #barra{display:block}
+body.tv #barra{font-size:5vh;letter-spacing:.05em}#barra b{font-size:8vh;letter-spacing:.2em}
+body.tv main{display:flex}body.tv #painel,body.tv #intervalo,body.tv #parou .acoes{display:none}
+body.ctrl main{overflow:auto}body.ctrl #palco{min-height:90px}
+@media (orientation:landscape) and (max-height:600px){body.ctrl #barra{position:fixed;top:2px;left:10px}}
+#modo button{display:block;width:100%;min-height:64px;margin:10px 0;font-size:22px}
+#entrar input{font:inherit;font-size:32px;width:6em;text-align:center;text-transform:uppercase;padding:8px}
+@supports not (container-type:size){#bola{width:45vh;height:45vh}#letra{font-size:8vh}#num{font-size:24vh}}
 </style>
 </head>
 <body>
 <main>
+<div id="barra" role="status"></div>
 <div id="palco"><div id="bola" aria-live="assertive"><span id="letra"></span><span id="num"></span></div></div>
 <button id="hist" aria-label="Ver todos os números sorteados"></button>
 <label id="intervalo" hidden><input id="seg" type="range" min="3" max="60" step="1"><strong id="valor"></strong><span id="conta"></span></label>
@@ -65,10 +75,14 @@ main{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-templat
 <dialog id="todos"><strong class="total"></strong><div class="quadro"></div><button onclick="this.closest('dialog').close()">Fechar</button></dialog>
 <dialog id="parou"><div id="aviso">Bingo!!</div><p>Jogo pausado. <strong class="total"></strong></p><div class="quadro"></div><div class="acoes"><button id="continuar">Continuar jogo</button><button id="reiniciar">Novo jogo</button></div></dialog>
 <dialog id="conf"><p>Começar um novo jogo? Os números sorteados serão apagados.</p><div class="acoes"><button data-m="75">Novo jogo de 75</button><button data-m="90">Novo jogo de 90</button><button onclick="this.closest('dialog').close()">Cancelar</button></div></dialog>
+<dialog id="modo"><h2>Bingo na TV</h2><button data-modo="tv">Mostrar na TV</button><button data-modo="ctrl">Controlar pelo celular</button><button data-modo="solo">Usar só este aparelho</button></dialog>
+<dialog id="entrar"><p>Digite o código que aparece na TV</p><input id="cod" maxlength="4" autocomplete="off" autocapitalize="characters"><p><button id="conectar">Conectar</button></p></dialog>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/peerjs/1.5.4/peerjs.min.js"></script>
 <script>
 const $=i=>document.getElementById(i),todosEl=q=>document.querySelectorAll(q);
 const ler=(k,p)=>{try{return localStorage.getItem(k)??p}catch(e){return p}};
-const gravar=(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}};
+let modo="solo",semVoz=false;
+const gravar=(k,v)=>{if(modo==="ctrl")return;try{localStorage.setItem(k,v)}catch(e){}};
 let max=75,saiu=[];
 try{const j=JSON.parse(ler('bingo'));if(j&&Array.isArray(j.saiu)){max=j.max;saiu=j.saiu}}catch(e){}
 let voz=ler('bingo-voz','1')!=='0',vel=+ler('bingo-vel','0')||0,seg=+ler('bingo-seg','15')||15;
@@ -93,7 +107,8 @@ const d=n>9?'. '+String(n).split('').join(', '):'';
 const u=new SpeechSynthesisUtterance((letra(n)?letra(n)+'. ':'')+n+d);
 u.lang='pt-BR';u.rate=VELS[vel][1];falouEm=Date.now();fala.speak(u)}
 function botoes(){
-$('som').textContent=!fala?'Voz indisponível':voz?'🔊 Voz ligada':'🔇 Voz desligada';$('som').disabled=!fala;
+const mudo=modo==='ctrl'?semVoz:!fala;
+$('som').textContent=mudo?'Voz indisponível':voz?'🔊 Voz ligada':'🔇 Voz desligada';$('som').disabled=mudo;
 $('vel').textContent='Fala: '+VELS[vel][0];
 $('auto').setAttribute('aria-pressed',auto);$('auto').textContent=auto?'⏸ Automático ligado':'▶ Automático';
 $('intervalo').hidden=!auto;$('seg').value=seg;$('valor').textContent=seg+' segundos'}
@@ -105,7 +120,7 @@ const r=[];for(let i=1;i<=max;i++)if(!saiu.includes(i))r.push(i);
 if(!r.length)return;
 saiu.push(r[Math.floor(Math.random()*r.length)]);ver();falar();zerar();acordado();
 if(saiu.length>=max)ligar(false)}
-setInterval(()=>{if(!auto)return;
+setInterval(()=>{if(!auto||modo==='ctrl')return;
 if(document.querySelector('dialog[open]')){zerar();return}
 if(voz&&fala&&fala.speaking&&Date.now()-falouEm<12000){zerar();$('conta').textContent='';return}
 const falta=Math.ceil((prazo-Date.now())/1000);
@@ -124,6 +139,78 @@ $('reiniciar').onclick=$('novo').onclick=()=>$('conf').showModal();
 $('hist').onclick=()=>$('todos').showModal();
 todosEl('[data-m]').forEach(b=>b.onclick=()=>{max=+b.dataset.m;saiu=[];ligar(false);if(fala)fala.cancel();ver();$('conf').close();$('parou').close()});
 botoes();ver();
+
+const PRE='bingo-natal-tv-';
+let peer,con,codigo='',visto=0,falhas=0;
+const barra=t=>$('barra').innerHTML=t;
+const estado=()=>({max,saiu,voz,vel,seg,auto,semVoz:!fala,parou:$('parou').open,conta:auto?$('conta').textContent:''});
+const enviar=m=>{if(con&&con.open){con.send(m);return true}return false};
+const publicar=()=>{if(modo==='tv')enviar(estado())};
+const mostrar=(d,v)=>{if(v&&!d.open)d.showModal();if(!v&&d.open)d.close()};
+
+/* TV: guarda o jogo e obedece */
+function comando(m){
+if(m.c==='sortear'&&!$('parou').open){mostrar($('todos'),false);sortear()}
+if(m.c==='desfazer')$('desfazer').onclick();
+if(m.c==='auto'&&!$('parou').open){mostrar($('todos'),false);ligar(!auto)}
+if(m.c==='som'&&fala)$('som').onclick();
+if(m.c==='vel')$('vel').onclick();
+if(m.c==='seg'){seg=Math.min(60,Math.max(3,+m.v||15));gravar('bingo-seg',seg);zerar();botoes()}
+if(m.c==='bingo'&&!$('parou').open){mostrar($('todos'),false);$('bingo').onclick()}
+if(m.c==='continuar'&&$('parou').open)$('continuar').onclick();
+if(m.c==='quadro'&&!$('parou').open)mostrar($('todos'),m.v);
+if(m.c==='novo'){max=m.max===90?90:75;saiu=[];ligar(false);if(fala)fala.cancel();mostrar($('parou'),false);mostrar($('todos'),false);ver()}
+publicar()}
+function novoCodigo(){const L='ABCDEFGHJKLMNPQRSTUVWXYZ';return Array.from({length:4},()=>L[Math.floor(Math.random()*L.length)]).join('')}
+function abrirTV(){
+codigo=ler('bingo-cod')||novoCodigo();gravar('bingo-cod',codigo);barra('Conectando…');
+peer=new Peer(PRE+codigo);
+peer.on('open',()=>barra('Código: <b>'+codigo+'</b>'));
+peer.on('connection',c=>{const velha=con;con=c;if(velha)velha.close();
+c.on('open',publicar);c.on('data',m=>{if(c===con)comando(m)})});
+peer.on('disconnected',()=>setTimeout(()=>{if(!peer.destroyed)peer.reconnect()},3000));
+peer.on('error',e=>{
+if(e.type==='unavailable-id'){peer.destroy();if(++falhas>5){gravar('bingo-cod','');falhas=0}setTimeout(abrirTV,3000)}
+else if(peer.destroyed)setTimeout(abrirTV,3000);
+else barra('Código: <b>'+codigo+'</b> (sem internet, tentando…)')})}
+
+/* Celular: só envia comandos e mostra o estado */
+function conectar(){
+if(peer)peer.destroy();con=null;visto=Date.now();barra('⚠️ Conectando à TV '+codigo+'…');
+const p=peer=new Peer();
+p.on('open',()=>{if(p!==peer)return;const c=con=p.connect(PRE+codigo,{reliable:true});
+c.on('data',e=>{if(c===con)receber(e)})})}
+function receber(e){
+visto=Date.now();barra('✅ TV '+codigo);
+({max,saiu,voz,vel,seg,auto,semVoz}=e);ver();botoes();$('conta').textContent=e.conta;
+if(e.parou)mostrar($('conf'),$('conf').open);mostrar($('parou'),e.parou)}
+function mandar(m){if(!enviar(m))barra('⚠️ Sem conexão. Tentando reconectar…')}
+
+document.addEventListener('click',ev=>{
+if(modo!=='ctrl')return;const b=ev.target.closest('button');if(!b)return;
+const id=b.id;
+if(['sortear','desfazer','auto','som','vel','bingo','continuar'].includes(id)){ev.stopPropagation();mandar({c:id})}
+else if(b.dataset.m){ev.stopPropagation();mandar({c:'novo',max:+b.dataset.m});$('conf').close()}
+else if(id==='hist')mandar({c:'quadro',v:true})},true);
+document.addEventListener('input',ev=>{if(modo==='ctrl'&&ev.target.id==='seg'){ev.stopPropagation();seg=+ev.target.value;$('valor').textContent=seg+' segundos';mandar({c:'seg',v:seg})}},true);
+$('todos').addEventListener('close',()=>{if(modo==='ctrl')mandar({c:'quadro',v:false})});
+
+setInterval(()=>{
+if(modo==='tv')publicar();
+if(modo==='ctrl'&&codigo&&Date.now()-visto>8000){conectar()}
+else if(modo==='ctrl'&&codigo&&Date.now()-visto>4000)barra('⚠️ Sem conexão. Tentando reconectar…')},1000);
+
+todosEl('[data-modo]').forEach(b=>b.onclick=()=>{
+const m=b.dataset.modo;
+if(m!=='solo'&&!window.Peer){alert('Sem internet: recarregue a página.');return}
+modo=m;$('modo').close();
+if(m==='tv'){document.body.className='tv';if(fala)fala.speak(new SpeechSynthesisUtterance(' '));acordado();
+document.documentElement.requestFullscreen?.().catch(()=>{});abrirTV()}
+if(m==='ctrl'){document.body.className='ctrl';saiu=[];ver();acordado();$('cod').value=ler('bingo-ultimo','');$('entrar').showModal()}});
+$('conectar').onclick=()=>{const v=$('cod').value.trim().toUpperCase();if(v.length!==4)return;
+codigo=v;try{localStorage.setItem('bingo-ultimo',v)}catch(e){}$('entrar').close();conectar()};
+$('modo').oncancel=$('entrar').oncancel=e=>e.preventDefault();
+$('modo').showModal();
 </script>
 </body>
 </html>
