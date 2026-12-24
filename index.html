@@ -65,11 +65,18 @@ body.tv #engr{display:none}
 #ajustes{max-width:520px}#ajustes label{display:block;margin:14px 0}#ajustes input[type=range]{width:100%;height:36px;accent-color:#2f7f74}
 #ajustes input[type=checkbox]{width:28px;height:28px;vertical-align:middle;accent-color:#2f7f74}#ajustes select{font:inherit;width:100%;padding:8px;margin-top:6px}
 #linhavoz[hidden]{display:none}
+#bola,#sortear{color:var(--num,#26384a)}#letra:not(:empty){background:var(--num,#26384a)}
+#bingo{color:#26384a}.quadro span.s,[aria-pressed=true]{color:#10241f}
+#ajustes select,#ajustes input[type=color]{background:var(--card);color:var(--tx)}#ajustes input[type=color]{width:80px;height:44px;vertical-align:middle}
+#linhacor[hidden]{display:none}#intervalo{flex-wrap:wrap;justify-content:center}#seg{min-width:160px}
+#confete{position:fixed;inset:0;overflow:hidden;pointer-events:none;z-index:-1}#confete i{position:absolute;top:-20px;width:10px;height:16px}
 </style>
 </head>
 <body>
 <button id="engr" aria-label="Ajustes">⚙️</button>
-<dialog id="ajustes"><h3>Ajustes da voz</h3>
+<dialog id="ajustes"><h3>Ajustes</h3>
+<label>Cores<select id="tema"><option value="azul">Azul suave</option><option value="roxo">Roxo violeta</option><option value="vermelho">Vermelho</option><option value="verde">Verde</option><option value="meu">Personalizado</option></select></label>
+<label id="linhacor">Sua cor de fundo <input id="cor" type="color"></label>
 <label>Pausa antes dos dígitos: <strong id="pval"></strong><input id="pms" type="range" min="0" max="1000" step="50"></label>
 <label><input id="dig" type="checkbox"> Falar os dígitos separados</label>
 <label id="linhavoz">Voz<select id="vozsel"></select></label>
@@ -78,7 +85,7 @@ body.tv #engr{display:none}
 <div id="barra" role="status"></div>
 <div id="palco"><div id="bola" aria-live="assertive"><span id="letra"></span><span id="num"></span></div></div>
 <button id="hist" aria-label="Ver todos os números sorteados"></button>
-<label id="intervalo" hidden><input id="seg" type="range" min="3" max="60" step="1"><strong id="valor"></strong><span id="conta"></span></label>
+<div id="intervalo" hidden><input id="seg" type="range" min="3" max="60" step="1"><strong id="valor"></strong><span id="conta"></span><button id="rodar"></button><button id="desliga">Desativar</button></div>
 <div id="painel"><button id="novo">Novo jogo</button>
 <div id="meio"><button id="sortear">Sortear</button><div class="acoes"><button id="desfazer">Desfazer</button><button id="auto" aria-pressed="false">Automático</button><button id="som"></button><button id="vel"></button></div></div>
 <button id="bingo">Bingo</button></div>
@@ -97,7 +104,7 @@ const gravar=(k,v)=>{if(modo==="ctrl")return;try{localStorage.setItem(k,v)}catch
 let max=75,saiu=[];
 try{const j=JSON.parse(ler('bingo'));if(j&&Array.isArray(j.saiu)){max=j.max;saiu=j.saiu}}catch(e){}
 let voz=ler('bingo-voz','1')!=='0',vel=+ler('bingo-vel','0')||0,seg=+ler('bingo-seg','15')||15;
-let auto=false,retomar=false,prazo=0,falouEm=0,ultimo=0;
+let painelAuto=false,auto=false,retomar=false,prazo=0,falouEm=0,ultimo=0;
 const VELS=[['Lenta',.85],['Média',1],['Normal',1.15],['Rápida',1.35]],fala=window.speechSynthesis;
 const letra=n=>max==75&&n?'BINGO'[Math.floor((n-1)/15)]:'';
 const casa=n=>'<span class="'+(saiu.includes(n)?'s':'')+'">'+n+'</span>';
@@ -114,13 +121,25 @@ $('sortear').disabled=saiu.length>=max;$('desfazer').disabled=!saiu.length;
 gravar('bingo',JSON.stringify({max,saiu}))}
 let pms=+ler('bingo-pausa','250'),dig=ler('bingo-dig','0')==='1',vozNome=ler('bingo-vozn',''),vozesTV=[],assinatura=null;
 const vozes=()=>fala?fala.getVoices().filter(v=>/^pt/i.test(v.lang)):[];
+let temaNome=ler('bingo-tema','azul'),cor=ler('bingo-cor','#1f6f8b');
+const TEMAS={azul:['#dde5ec','#26384a','#edf1f5','#fbeab0','#26384a'],roxo:['#4b0a77','#ffffff','#3a0860','#e6d2fa','#2a0545'],vermelho:['#7a1520','#ffffff','#5e1019','#ffe3d6','#3d0a10'],verde:['#dcebe0','#16361f','#eef6f0','#f6efbc','#16361f']};
+const rgb=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16));
+const misturar=(a,b,p)=>'#'+rgb(a).map((v,i)=>Math.round(v+(rgb(b)[i]-v)*p).toString(16).padStart(2,'0')).join('');
+function cores(){
+let t=TEMAS[temaNome];
+if(!t){const L=rgb(cor).reduce((a,v,i)=>{v/=255;v=v<=.03928?v/12.92:((v+.055)/1.055)**2.4;return a+v*[.2126,.7152,.0722][i]},0);
+const claro=L<.179,tx=claro?'#ffffff':'#000000';t=[cor,tx,misturar(cor,claro?'#000000':'#ffffff',.2),misturar(cor,'#ffffff',.8),'#111111']}
+['--bg','--tx','--card','--bola','--num'].forEach((n,i)=>document.documentElement.style.setProperty(n,t[i]))}
 function painel(){
+$('tema').value=temaNome;$('cor').value=cor;$('linhacor').hidden=temaNome!=='meu';cores();
 const nomes=modo==='ctrl'?vozesTV:vozes().map(v=>v.name);
 if(nomes.join('|')!==assinatura){assinatura=nomes.join('|');
 $('vozsel').replaceChildren(new Option('Automática',''),...nomes.map(n=>new Option(n,n)))}
 $('linhavoz').hidden=!nomes.length;$('vozsel').value=nomes.includes(vozNome)?vozNome:'';
 $('pms').value=pms;$('pval').textContent=pms+' ms';$('dig').checked=dig}
 function ajustar(k,v){
+if(k==='temaNome'){temaNome=String(v);gravar('bingo-tema',temaNome)}
+if(k==='cor'&&/^#[0-9a-f]{6}$/i.test(v)){cor=v;gravar('bingo-cor',cor)}
 if(k==='pms'){pms=Math.min(1000,Math.max(0,+v||0));gravar('bingo-pausa',pms)}
 if(k==='dig'){dig=!!v;gravar('bingo-dig',dig?'1':'0')}
 if(k==='vozNome'){vozNome=String(v);gravar('bingo-vozn',vozNome)}
@@ -151,10 +170,10 @@ function botoes(){
 const mudo=modo==='ctrl'?semVoz:!fala;
 $('som').textContent=mudo?'Voz indisponível':voz?'🔊 Voz ligada':'🔇 Voz desligada';$('som').disabled=mudo;
 $('vel').textContent='Fala: '+VELS[vel][0];
-$('auto').setAttribute('aria-pressed',auto);$('auto').textContent=auto?'⏸ Automático ligado':'▶ Automático';
-$('intervalo').hidden=!auto;$('seg').value=seg;$('valor').textContent=seg+' segundos'}
+$('auto').setAttribute('aria-pressed',painelAuto);$('auto').textContent='Automático';$('rodar').textContent=auto?'⏸ Pausar':'▶ Iniciar';
+$('intervalo').hidden=!painelAuto;$('seg').value=seg;$('valor').textContent=seg+' segundos'}
 const zerar=()=>prazo=Date.now()+seg*1000;
-function ligar(v){auto=v&&saiu.length<max;zerar();botoes();if(auto)acordado()}
+function ligar(v){auto=v&&saiu.length<max;if(!auto)$('conta').textContent='';zerar();botoes();if(auto)acordado()}
 async function acordado(){try{await navigator.wakeLock.request('screen')}catch(e){}}
 function sortear(){
 const r=[];for(let i=1;i<=max;i++)if(!saiu.includes(i))r.push(i);
@@ -169,7 +188,9 @@ if(falta<=0)sortear();else $('conta').textContent='Próximo em '+falta},200);
 function cheia(){if(innerHeight<600&&innerWidth>innerHeight&&!document.fullscreenElement)document.documentElement.requestFullscreen?.().catch(()=>{})}
 $('sortear').onclick=()=>{cheia();if(Date.now()-ultimo<1000)return;ultimo=Date.now();sortear()};
 $('desfazer').onclick=()=>{saiu.pop();if(fala)parar();zerar();ver()};
-$('auto').onclick=()=>{cheia();ligar(!auto)};
+$('auto').onclick=()=>{painelAuto=true;botoes()};
+$('rodar').onclick=()=>{cheia();ligar(!auto)};
+$('desliga').onclick=()=>{painelAuto=false;ligar(false)};
 $('seg').oninput=e=>{seg=+e.target.value;gravar('bingo-seg',seg);zerar();botoes()};
 $('som').onclick=()=>{voz=!voz;gravar('bingo-voz',voz?'1':'0');if(!voz)parar();botoes()};
 $('vel').onclick=()=>{vel=(vel+1)%4;gravar('bingo-vel',vel);botoes()};
@@ -184,7 +205,7 @@ botoes();ver();
 const PRE='bingo-natal-tv-';
 let peer,con,codigo='',visto=0,falhas=0;
 const barra=t=>$('barra').innerHTML=t;
-const estado=()=>({max,saiu,voz,vel,seg,auto,semVoz:!fala,parou:$('parou').open,pms,dig,vozNome,vozes:vozes().map(v=>v.name),conta:auto?$('conta').textContent:''});
+const estado=()=>({max,saiu,voz,vel,seg,auto,semVoz:!fala,parou:$('parou').open,pms,dig,vozNome,temaNome,cor,painelAuto,vozes:vozes().map(v=>v.name),conta:auto?$('conta').textContent:''});
 const enviar=m=>{if(con&&con.open){con.send(m);return true}return false};
 const publicar=()=>{if(modo==='tv')enviar(estado())};
 const mostrar=(d,v)=>{if(v&&!d.open)d.showModal();if(!v&&d.open)d.close()};
@@ -193,7 +214,9 @@ const mostrar=(d,v)=>{if(v&&!d.open)d.showModal();if(!v&&d.open)d.close()};
 function comando(m){
 if(m.c==='sortear'&&!$('parou').open){mostrar($('todos'),false);sortear()}
 if(m.c==='desfazer')$('desfazer').onclick();
-if(m.c==='auto'&&!$('parou').open){mostrar($('todos'),false);ligar(!auto)}
+if(m.c==='auto')$('auto').onclick();
+if(m.c==='rodar'&&!$('parou').open){mostrar($('todos'),false);ligar(!auto)}
+if(m.c==='desliga')$('desliga').onclick();
 if(m.c==='som'&&fala)$('som').onclick();
 if(m.c==='vel')$('vel').onclick();
 if(m.c==='aj')ajustar(m.k,m.v);
@@ -224,14 +247,14 @@ p.on('open',()=>{if(p!==peer)return;const c=con=p.connect(PRE+codigo,{reliable:t
 c.on('data',e=>{if(c===con)receber(e)})})}
 function receber(e){
 visto=Date.now();barra('✅ TV '+codigo);
-({max,saiu,voz,vel,seg,auto,semVoz,pms,dig,vozNome}=e);vozesTV=e.vozes||[];painel();ver();botoes();$('conta').textContent=e.conta;
+({max,saiu,voz,vel,seg,auto,semVoz,pms,dig,vozNome,temaNome,cor,painelAuto}=e);vozesTV=e.vozes||[];painel();ver();botoes();$('conta').textContent=e.conta;
 if(e.parou)mostrar($('conf'),$('conf').open);mostrar($('parou'),e.parou)}
 function mandar(m){if(!enviar(m))barra('⚠️ Sem conexão. Tentando reconectar…')}
 
 document.addEventListener('click',ev=>{
 if(modo!=='ctrl')return;const b=ev.target.closest('button');if(!b)return;
 const id=b.id;
-if(['sortear','desfazer','auto','som','vel','bingo','continuar'].includes(id)){ev.stopPropagation();mandar({c:id})}
+if(['sortear','desfazer','auto','rodar','desliga','som','vel','bingo','continuar'].includes(id)){ev.stopPropagation();mandar({c:id})}
 else if(b.dataset.m){ev.stopPropagation();mandar({c:'novo',max:+b.dataset.m});$('conf').close()}
 else if(id==='hist')mandar({c:'quadro',v:true})},true);
 document.addEventListener('input',ev=>{if(modo==='ctrl'&&ev.target.id==='seg'){ev.stopPropagation();seg=+ev.target.value;$('valor').textContent=seg+' segundos';mandar({c:'seg',v:seg})}},true);
@@ -246,6 +269,16 @@ const mudar=(k,v)=>{if(modo==='ctrl'){mandar({c:'aj',k,v});if(k==='pms'){pms=+v;
 $('pms').oninput=e=>mudar('pms',+e.target.value);
 $('dig').onchange=e=>mudar('dig',e.target.checked);
 $('vozsel').onchange=e=>mudar('vozNome',e.target.value);
+$('tema').onchange=e=>mudar('temaNome',e.target.value);
+$('cor').onchange=e=>mudar('cor',e.target.value);
+new MutationObserver(()=>{if($('parou').open)confete()}).observe($('parou'),{attributes:true,attributeFilter:['open']});
+function confete(){
+if(matchMedia('(prefers-reduced-motion: reduce)').matches||!document.body.animate)return;
+$('confete')?.remove();const d=document.createElement('div');d.id='confete';d.setAttribute('aria-hidden','true');$('parou').appendChild(d);
+for(let i=0;i<80;i++){const p=document.createElement('i');d.appendChild(p);p.style.left=Math.random()*100+'%';p.style.background=['#e8575a','#f4b400','#2fa4a9','#8e5bd9','#4caf50'][i%5];
+p.animate([{transform:'translateY(0) rotate(0)'},{transform:'translateY(110vh) rotate('+(360+Math.random()*540)+'deg)'}],{duration:1600+Math.random()*900,delay:Math.random()*600,fill:'both'})}
+setTimeout(()=>d.remove(),3200)}
+painel();
 $('engr').onclick=()=>{painel();$('ajustes').showModal()};
 if(fala)fala.onvoiceschanged=()=>{painel();publicar()};
 todosEl('[data-modo]').forEach(b=>b.onclick=()=>{
